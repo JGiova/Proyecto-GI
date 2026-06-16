@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="Calculadora de finanzas mensuales: ingresos, gastos, ahorros e inversiones. Funciona sin internet y guarda tus datos en el dispositivo." />
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#2563eb" id="metaTheme" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Finanzas" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png" />
+
+  <!-- Tipografía (IBM Plex Sans + Mono). Se cachea tras la 1ª carga; offline cae a fuentes del sistema. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <title>Finanzas Mensuales</title>
+
+  <style>
+    /* ===================== Temas / Variables ===================== */
+    :root {
+      --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+      --bg: #f4f6f9;
+      --bg-grad: radial-gradient(1200px 600px at 80% -10%, #e6edfb 0%, transparent 60%);
+      --card: #ffffff;
+      --card-soft: #f5f8fc;
+      --text: #15233b;
+      --muted: #5b6678;          /* contraste AA sobre fondos claros */
+      --border: #e4e8f0;
+      --accent: #2563eb;
+      --accent-2: #3b82f6;
+      --accent-grad: linear-gradient(135deg, #2563eb, #3b82f6);
+      --accent-soft: #e8f0ff;
+      --income: #16a34a;
+      --expense: #e11d48;
+      --saving: #0891b2;
+      --invest: #7c3aed;
+      --positive: #16a34a;
+      --negative: #e11d48;
+      --shadow: 0 6px 24px rgba(21, 35, 59, .08);
+      --radius: 16px;
+    }
+    [data-theme="dark"] {
+      /* Paleta "Financial Dashboard": azul confianza + verde ganancia sobre fondo profundo */
+      --bg: #0b1120;
+      --bg-grad: radial-gradient(1200px 600px at 80% -10%, #14203a 0%, transparent 60%);
+      --card: #111a2e;
+      --card-soft: #0e1626;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #25304a;
+      --accent: #3b82f6;
+      --accent-2: #60a5fa;
+      --accent-grad: linear-gradient(135deg, #2563eb, #3b82f6);
+      --accent-soft: #16243d;
+      --income: #22c55e;
+      --expense: #f43f5e;
+      --saving: #22d3ee;
+      --invest: #a78bfa;
+      --positive: #22c55e;
+      --negative: #f43f5e;
+      --shadow: 0 10px 34px rgba(0, 0, 0, .45);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg);
+      background-image: var(--bg-grad);
+      color: var(--text);
+      line-height: 1.45;
+      padding-bottom: env(safe-area-inset-bottom);
+      transition: background-color .25s, color .25s;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 14px 14px 60px; }
+
+    /* Ícono SVG base (estilo Lucide, hereda color del texto) */
+    .ic {
+      width: 20px; height: 20px; flex: 0 0 auto;
+      fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+
+    /* Cifras monetarias: monoespaciada tabular para alineación perfecta */
+    .balance-value, .total, .metric .m-val, .row .amt, .mbal {
+      font-family: var(--font-mono); font-variant-numeric: tabular-nums;
+    }
+
+    /* Foco visible para teclado (UX: Focus States, severidad alta) */
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:focus-visible, .icon-btn:focus-visible, .leg:focus-visible,
+    .add-row:focus-visible, .del:focus-visible, .month-pick:focus-within {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+
+    /* ===================== Encabezado ===================== */
+    header.app-bar {
+      position: sticky; top: 0; z-index: 30;
+      background: color-mix(in srgb, var(--bg) 85%, transparent);
+      backdrop-filter: blur(12px) saturate(1.2);
+      -webkit-backdrop-filter: blur(12px) saturate(1.2);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+      margin-bottom: 14px;
+    }
+    .app-bar-inner {
+      max-width: 980px; margin: 0 auto; padding: 0 14px;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+    .brand .logo {
+      width: 40px; height: 40px; border-radius: 12px; flex: 0 0 auto;
+      background: var(--accent-grad);
+      display: grid; place-items: center; color: #fff;
+      box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 40%, transparent);
+    }
+    .brand .logo .ic { width: 22px; height: 22px; }
+    .brand h1 { font-size: 17px; margin: 0; letter-spacing: .2px; font-weight: 700; }
+    .brand p { font-size: 11.5px; margin: 0; color: var(--muted); }
+
+    .month-pick {
+      display: flex; align-items: center; gap: 6px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 6px 8px; color: var(--muted);
+    }
+    .month-pick input[type="month"] {
+      border: none; background: transparent; color: var(--text);
+      font: inherit; font-weight: 600; font-size: 14px; padding: 2px; min-height: 30px;
+    }
+
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      cursor: pointer; display: grid; place-items: center;
+      transition: background .18s, transform .08s, border-color .18s;
+    }
+    .icon-btn:active { transform: scale(.94); }
+    .icon-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+    /* ===================== Tarjetas / Resumen ===================== */
+    .summary {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px;
+    }
+    .balance-row {
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .balance-label { color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+    .balance-value { font-size: 34px; font-weight: 700; line-height: 1.1; margin-top: 2px; }
+    [data-theme="dark"] .balance-value { text-shadow: 0 0 22px color-mix(in srgb, currentColor 40%, transparent); }
+    .badge {
+      font-size: 12.5px; font-weight: 700; padding: 6px 13px; border-radius: 999px;
+      background: var(--accent-soft); color: var(--accent);
+      display: inline-flex; align-items: center;
+    }
+    .pulse {
+      width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+      display: inline-block; margin-right: 8px;
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+      animation: pulse 2.2s infinite;
+    }
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+      70%  { box-shadow: 0 0 0 8px transparent; }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    .metrics {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px;
+    }
+    .metric {
+      background: var(--card-soft); border: 1px solid var(--border); border-radius: 12px; padding: 11px 13px;
+    }
+    .metric .m-top { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); font-weight: 600; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; }
+    .metric .m-val { font-size: 17px; font-weight: 600; margin-top: 5px; }
+    .metric .bar { height: 5px; border-radius: 999px; background: var(--border); margin-top: 9px; overflow: hidden; }
+    .metric .bar > span { display: block; height: 100%; border-radius: 999px; transition: width .35s; }
+    .metric .pct { font-size: 11px; color: var(--muted); margin-top: 5px; }
+
+    /* ===================== Gráfica comparativa ===================== */
+    .card-title { font-size: 15.5px; margin: 0 0 14px; display: flex; align-items: center; gap: 9px; font-weight: 700; }
+    .card-title .ic { color: var(--accent); }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .leg {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: transparent; border: 1px solid var(--border); color: var(--text);
+      border-radius: 999px; padding: 7px 12px; font: inherit; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: opacity .15s, border-color .15s, background .15s; min-height: 32px;
+    }
+    .leg:hover { background: var(--card-soft); }
+    .leg .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .leg.off { opacity: .42; text-decoration: line-through; }
+    .chart-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+    .chart {
+      display: flex; align-items: flex-end; gap: 16px; min-width: min-content;
+      border-bottom: 2px solid var(--border); padding: 10px 4px 0;
+    }
+    .month-col {
+      display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 0 0 auto;
+      padding: 4px 6px; border-radius: 10px;
+    }
+    .month-col.current { background: var(--accent-soft); }
+    .bars { display: flex; align-items: flex-end; gap: 4px; height: 150px; }
+    .cbar {
+      width: 13px; border-radius: 6px 6px 0 0; min-height: 2px; cursor: pointer;
+      transition: height .35s ease, opacity .15s;
+    }
+    .cbar:hover { opacity: .8; }
+    .mlabel { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+    .month-col.current .mlabel { color: var(--accent); }
+    .mbal { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+    .chart-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 28px 10px; }
+
+    /* ===================== Secciones (hojas) ===================== */
+    .sheet {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow); margin-bottom: 16px; overflow: hidden;
+    }
+    .sheet-head {
+      display: flex; align-items: center; gap: 10px; padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sheet-head .tag { width: 10px; height: 22px; border-radius: 6px; }
+    .sheet-head h2 { font-size: 15.5px; margin: 0; flex: 1; font-weight: 600; }
+    .sheet-head .total { font-weight: 600; font-size: 15.5px; }
+
+    .grid-head, .row {
+      display: grid; grid-template-columns: 1fr 130px 44px; align-items: center; gap: 8px;
+      padding: 6px 16px;
+    }
+    .grid-head { color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding-top: 11px; padding-bottom: 4px; }
+    .grid-head .gh-amt { text-align: right; }
+    .row { border-top: 1px dashed var(--border); }
+    .row:nth-child(odd) { background: color-mix(in srgb, var(--card-soft) 50%, transparent); }
+
+    .row input {
+      width: 100%; min-width: 0; border: 1px solid transparent; background: transparent; color: var(--text);
+      font: inherit; font-size: 14.5px; padding: 10px; border-radius: 9px;
+    }
+    .row input:focus { outline: none; border-color: var(--accent); background: var(--card); }
+    .row .amt { text-align: right; font-weight: 600; }
+    .row .amt::placeholder { color: var(--muted); opacity: .6; }
+    .del {
+      width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); cursor: pointer;
+      display: grid; place-items: center; transition: color .15s, border-color .15s;
+    }
+    .del .ic { width: 18px; height: 18px; }
+    .del:hover { color: var(--negative); border-color: var(--negative); }
+
+    .add-row {
+      display: flex; align-items: center; gap: 8px; width: 100%;
+      padding: 13px 16px; border: none; border-top: 1px solid var(--border);
+      background: transparent; color: var(--accent); font: inherit; font-weight: 700; font-size: 13.5px;
+      cursor: pointer; text-align: left;
+    }
+    .add-row .ic { width: 18px; height: 18px; }
+    .add-row:hover { background: var(--accent-soft); }
+
+    /* ===================== Acciones inferiores ===================== */
+    .actions {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px;
+    }
+    .btn {
+      flex: 1 1 auto; min-width: 150px; min-height: 46px;
+      padding: 12px 16px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font: inherit; font-weight: 700; font-size: 13.5px;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+      transition: transform .08s, background .18s, border-color .18s;
+    }
+    .btn .ic { width: 18px; height: 18px; }
+    .btn:active { transform: scale(.98); }
+    .btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .btn.danger:hover { background: color-mix(in srgb, var(--negative) 14%, transparent); border-color: var(--negative); color: var(--negative); }
+    .btn.primary { background: var(--accent-grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 35%, transparent); }
+    .btn.primary:hover { filter: brightness(1.07); background: var(--accent-grad); }
+
+    .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 18px; }
+    .hint a { color: var(--accent); }
+
+    /* Aviso de instalación */
+    #installBar {
+      display: none; align-items: center; gap: 10px;
+      background: var(--accent-soft); border: 1px solid var(--accent); color: var(--text);
+      border-radius: 12px; padding: 12px; margin-bottom: 14px; font-size: 13.5px;
+    }
+    #installBar.show { display: flex; }
+    #installBar .ic { color: var(--accent); }
+    #installBar > span { display: inline-flex; align-items: center; gap: 9px; }
+    #installBar button { margin-left: auto; }
+
+    /* Toast */
+    #toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px);
+      background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
+      box-shadow: 0 12px 34px rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: .25s; z-index: 100;
+      border: 1px solid rgba(255,255,255,.08); max-width: 90vw; text-align: center;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Animación de entrada escalonada (con respeto a reduced-motion) */
+    @keyframes riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    #installBar.show, .summary, #chartCard, .actions { animation: riseIn .45s ease both; }
+    #chartCard { animation-delay: .06s; }
+    .actions { animation-delay: .1s; }
+    #sheets .sheet { animation: riseIn .45s ease both; }
+    #sheets .sheet:nth-child(1) { animation-delay: .04s; }
+    #sheets .sheet:nth-child(2) { animation-delay: .09s; }
+    #sheets .sheet:nth-child(3) { animation-delay: .14s; }
+    #sheets .sheet:nth-child(4) { animation-delay: .19s; }
+
+    /* ===================== Responsivo ===================== */
+    @media (max-width: 620px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .balance-value { font-size: 28px; }
+      .brand p { display: none; }
+      .grid-head, .row { grid-template-columns: 1fr 112px 40px; padding-left: 12px; padding-right: 12px; }
+      .row input { font-size: 14px; padding: 10px 8px; }
+    }
+    @media (max-width: 380px) {
+      .metrics { grid-template-columns: 1fr; }
+    }
+
+    /* Accesibilidad: respeta usuarios que prefieren menos movimiento */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+        transition-duration: .001ms !important; scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Barra superior -->
+  <header class="app-bar">
+    <div class="app-bar-inner">
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg class="ic" viewBox="0 0 24 24"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+        </div>
+        <div>
+          <h1>Finanzas Mensuales</h1>
+          <p>Tus números, guardados en tu dispositivo</p>
+        </div>
+      </div>
+
+      <label class="month-pick" title="Mes a calcular">
+        <svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+        <input type="month" id="monthInput" aria-label="Mes a calcular" />
+      </label>
+
+      <button class="icon-btn" id="themeBtn" title="Modo claro / oscuro" aria-label="Cambiar tema"></button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Aviso para instalar como app -->
+    <div id="installBar">
+      <span>
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Instala esta app en tu teléfono para usarla como aplicación.
+      </span>
+      <button class="btn primary" id="installBtn" style="flex:0 0 auto; min-width:auto;">Instalar</button>
+    </div>
+
+    <!-- Resumen -->
+    <section class="summary">
+      <div class="balance-row">
+        <div>
+          <div class="balance-label">Balance disponible</div>
+          <div class="balance-value" id="balanceValue">$0.00</div>
+        </div>
+        <div class="badge" id="savingRate">Tasa de ahorro: 0%</div>
+      </div>
+
+      <div class="metrics" id="metrics"><!-- generado por JS --></div>
+    </section>
+
+    <!-- Gráfica comparativa entre meses -->
+    <section class="summary" id="chartCard">
+      <h2 class="card-title">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/></svg>
+        Comparación entre meses
+      </h2>
+      <div id="chartInner"><!-- generado por JS --></div>
+    </section>
+
+    <!-- Hojas (secciones) -->
+    <div id="sheets"><!-- generado por JS --></div>
+
+    <!-- Acciones -->
+    <div class="actions">
+      <button class="btn" id="exportBtn">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Exportar copia
+      </button>
+      <button class="btn" id="importBtn">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Importar copia
+      </button>
+      <button class="btn" id="duplicateBtn">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        Copiar a otro mes
+      </button>
+      <button class="btn danger" id="clearBtn">
+        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+        Vaciar este mes
+      </button>
+      <input type="file" id="importFile" accept="application/json" hidden />
+    </div>
+
+    <p class="hint">
+      Los datos se guardan automáticamente en este navegador/dispositivo.
+      Usa <b>Exportar copia</b> de vez en cuando para tener un respaldo.
+    </p>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+  /* =====================================================================
+     APP DE FINANZAS — lógica
+     - Datos guardados en localStorage (100% local, sin servidor)
+     - Un registro por mes (YYYY-MM)
+  ===================================================================== */
+  (function () {
+    "use strict";
+
+    const STORE_KEY = "finanzas_app_v1";
+
+    // Íconos SVG (estilo Lucide) usados en contenido generado por JS
+    const ICON = {
+      plus: '<svg class="ic" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+      x:    '<svg class="ic" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+      sun:  '<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+      moon: '<svg class="ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    };
+
+    // Definición de las secciones de la hoja
+    const SECTIONS = [
+      { key: "income",      title: "Ingresos",     color: "var(--income)",  sign: +1 },
+      { key: "expenses",    title: "Gastos",       color: "var(--expense)", sign: -1 },
+      { key: "savings",     title: "Ahorros",      color: "var(--saving)",  sign: -1 },
+      { key: "investments", title: "Inversiones",  color: "var(--invest)",  sign: -1 },
+    ];
+
+    // Plantilla con categorías de ejemplo (solo el primer mes)
+    function defaultMonth() {
+      return {
+        income: [
+          { name: "Salario", amount: 0 },
+          { name: "Otros ingresos", amount: 0 },
+        ],
+        expenses: [
+          { name: "Renta / Hipoteca", amount: 0 },
+          { name: "Servicios (luz, agua, gas)", amount: 0 },
+          { name: "Internet / Teléfono", amount: 0 },
+          { name: "Supermercado / Comida", amount: 0 },
+          { name: "Transporte", amount: 0 },
+          { name: "Salud", amount: 0 },
+          { name: "Entretenimiento", amount: 0 },
+          { name: "Otros gastos", amount: 0 },
+        ],
+        savings: [
+          { name: "Fondo de emergencia", amount: 0 },
+          { name: "Ahorro general", amount: 0 },
+        ],
+        investments: [
+          { name: "Acciones / Fondos", amount: 0 },
+          { name: "Retiro / Pensión", amount: 0 },
+        ],
+      };
+    }
+
+    // ---------- Estado ----------
+    let data = load();
+    let currentMonth = data.currentMonth || nowMonthKey();
+    ensureMonth(currentMonth);
+
+    // ---------- Utilidades de almacenamiento ----------
+    function load() {
+      try {
+        const raw = localStorage.getItem(STORE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { months: {}, settings: { currency: "$", theme: null }, currentMonth: null };
+    }
+    function save() {
+      data.currentMonth = currentMonth;
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); } catch (e) {
+        toast("No se pudo guardar (almacenamiento lleno o bloqueado)");
+      }
+    }
+
+    function nowMonthKey() {
+      const d = new Date();
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    }
+
+    function latestMonthKey() {
+      const keys = Object.keys(data.months).sort();
+      return keys.length ? keys[keys.length - 1] : null;
+    }
+
+    // Crea el mes si no existe: copia las categorías del mes más reciente (en 0)
+    function ensureMonth(key) {
+      if (!data.months[key]) {
+        const prevKey = latestMonthKey();
+        if (prevKey && data.months[prevKey]) {
+          const src = data.months[prevKey];
+          const m = {};
+          SECTIONS.forEach(s => {
+            m[s.key] = (src[s.key] || []).map(r => ({ name: r.name, amount: 0 }));
+          });
+          data.months[key] = m;
+        } else {
+          data.months[key] = defaultMonth();
+        }
+        save();
+      }
+      return data.months[key];
+    }
+
+    function month() { return data.months[currentMonth]; }
+
+    // ---------- Formato de números ----------
+    function currency() { return (data.settings && data.settings.currency) || "$"; }
+    const nf = new Intl.NumberFormat("es", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    function fmt(n) {
+      const sign = n < 0 ? "-" : "";
+      return sign + currency() + nf.format(Math.abs(n || 0));
+    }
+    function num(v) {
+      const n = parseFloat(String(v).replace(",", "."));
+      return isFinite(n) ? n : 0;
+    }
+    function sumOf(key) {
+      return (month()[key] || []).reduce((a, r) => a + num(r.amount), 0);
+    }
+
+    // ---------- Render ----------
+    const sheetsEl = document.getElementById("sheets");
+    const metricsEl = document.getElementById("metrics");
+
+    function render() {
+      // Mes
+      document.getElementById("monthInput").value = currentMonth;
+
+      // Hojas
+      sheetsEl.innerHTML = "";
+      SECTIONS.forEach(sec => sheetsEl.appendChild(buildSheet(sec)));
+
+      recalc();
+      applyTheme();
+    }
+
+    function buildSheet(sec) {
+      const rows = month()[sec.key] || [];
+      const wrap = document.createElement("section");
+      wrap.className = "sheet";
+
+      const head = document.createElement("div");
+      head.className = "sheet-head";
+      head.innerHTML =
+        '<span class="tag" style="background:' + sec.color + '"></span>' +
+        '<h2>' + sec.title + '</h2>' +
+        '<span class="total" id="total-' + sec.key + '" style="color:' + sec.color + '"></span>';
+      wrap.appendChild(head);
+
+      const gh = document.createElement("div");
+      gh.className = "grid-head";
+      gh.innerHTML = '<span>Concepto</span><span class="gh-amt">Monto</span><span></span>';
+      wrap.appendChild(gh);
+
+      rows.forEach((row, i) => wrap.appendChild(buildRow(sec, row, i)));
+
+      const add = document.createElement("button");
+      add.className = "add-row";
+      add.innerHTML = ICON.plus + '<span>Agregar fila</span>';
+      add.addEventListener("click", () => {
+        month()[sec.key].push({ name: "", amount: 0 });
+        save();
+        const newRow = buildRow(sec, month()[sec.key][month()[sec.key].length - 1], month()[sec.key].length - 1);
+        wrap.insertBefore(newRow, add);
+        // re-asignar índices (al insertar antes de "add")
+        reindex(wrap, sec);
+        const inp = newRow.querySelector(".concept");
+        if (inp) inp.focus();
+        recalc();
+      });
+      wrap.appendChild(add);
+
+      return wrap;
+    }
+
+    function buildRow(sec, row, index) {
+      const el = document.createElement("div");
+      el.className = "row";
+      el.dataset.index = index;
+
+      const c = document.createElement("input");
+      c.className = "concept";
+      c.type = "text";
+      c.placeholder = "Concepto…";
+      c.value = row.name || "";
+      c.setAttribute("aria-label", "Concepto de " + sec.title);
+      c.addEventListener("input", () => {
+        month()[sec.key][+el.dataset.index].name = c.value;
+        save();
+      });
+
+      const a = document.createElement("input");
+      a.className = "amt";
+      a.type = "text";
+      a.inputMode = "decimal";
+      a.placeholder = "0.00";
+      a.value = row.amount ? row.amount : "";
+      a.setAttribute("aria-label", "Monto de " + sec.title);
+      a.addEventListener("input", () => {
+        // Permite solo números, punto y coma
+        a.value = a.value.replace(/[^0-9.,]/g, "");
+        month()[sec.key][+el.dataset.index].amount = num(a.value);
+        save();
+        recalc();
+      });
+
+      const d = document.createElement("button");
+      d.className = "del";
+      d.title = "Eliminar fila";
+      d.setAttribute("aria-label", "Eliminar fila");
+      d.innerHTML = ICON.x;
+      d.addEventListener("click", () => {
+        month()[sec.key].splice(+el.dataset.index, 1);
+        save();
+        const parent = el.parentNode;
+        el.remove();
+        reindex(parent, sec);
+        recalc();
+      });
+
+      el.appendChild(c);
+      el.appendChild(a);
+      el.appendChild(d);
+      return el;
+    }
+
+    // Reasigna data-index a las filas de una hoja (tras insertar/eliminar)
+    function reindex(sheetEl, sec) {
+      const rows = sheetEl.querySelectorAll(".row");
+      rows.forEach((r, i) => { r.dataset.index = i; });
+    }
+
+    // ---------- Cálculos / resumen ----------
+    function recalc() {
+      const totals = {};
+      SECTIONS.forEach(s => {
+        totals[s.key] = sumOf(s.key);
+        const t = document.getElementById("total-" + s.key);
+        if (t) t.textContent = fmt(totals[s.key]);
+      });
+
+      const income = totals.income;
+      const outflow = totals.expenses + totals.savings + totals.investments;
+      const balance = income - outflow;
+
+      const bv = document.getElementById("balanceValue");
+      bv.textContent = fmt(balance);
+      bv.style.color = balance < 0 ? "var(--negative)" : "var(--positive)";
+
+      const savedAndInvested = totals.savings + totals.investments;
+      const rate = income > 0 ? (savedAndInvested / income) * 100 : 0;
+      document.getElementById("savingRate").innerHTML =
+        '<span class="pulse"></span>Tasa de ahorro: ' + rate.toFixed(0) + "%";
+
+      // Tarjetas de métrica
+      const cards = [
+        { label: "Ingresos",    val: income,            color: "var(--income)",  pctOf: null },
+        { label: "Gastos",      val: totals.expenses,   color: "var(--expense)", pctOf: income },
+        { label: "Ahorros",     val: totals.savings,    color: "var(--saving)",  pctOf: income },
+        { label: "Inversiones", val: totals.investments,color: "var(--invest)",  pctOf: income },
+      ];
+      metricsEl.innerHTML = cards.map(c => {
+        const pct = c.pctOf && c.pctOf > 0 ? Math.min(100, (c.val / c.pctOf) * 100) : (c.pctOf === null ? 100 : 0);
+        const pctTxt = c.pctOf === null
+          ? "Base del mes"
+          : (c.pctOf > 0 ? ((c.val / c.pctOf) * 100).toFixed(0) + "% de ingresos" : "—");
+        return (
+          '<div class="metric">' +
+            '<div class="m-top"><span class="dot" style="background:' + c.color + '"></span>' + c.label + '</div>' +
+            '<div class="m-val">' + fmt(c.val) + '</div>' +
+            '<div class="bar"><span style="width:' + pct + '%; background:' + c.color + '"></span></div>' +
+            '<div class="pct">' + pctTxt + '</div>' +
+          '</div>'
+        );
+      }).join("");
+
+      renderChart();
+    }
+
+    // ---------- Gráfica comparativa entre meses ----------
+    const SERIES = [
+      { key: "income",      label: "Ingresos",    color: "var(--income)" },
+      { key: "expenses",    label: "Gastos",      color: "var(--expense)" },
+      { key: "savings",     label: "Ahorros",     color: "var(--saving)" },
+      { key: "investments", label: "Inversiones", color: "var(--invest)" },
+    ];
+    let visibleSeries = { income: true, expenses: true, savings: true, investments: true };
+    const chartHost = document.getElementById("chartInner");
+    const MES_CORTO = ["Ene","Feb","Mar","Abr","May","Jun","Jul","Ago","Sep","Oct","Nov","Dic"];
+    const MES_LARGO = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+
+    function sumMonth(key, secKey) {
+      const m = data.months[key];
+      if (!m) return 0;
+      return (m[secKey] || []).reduce((a, r) => a + num(r.amount), 0);
+    }
+    function monthShort(key) { const [y, m] = key.split("-"); return MES_CORTO[(+m) - 1] + " " + y.slice(2); }
+    function monthLong(key)  { const [y, m] = key.split("-"); return MES_LARGO[(+m) - 1] + " " + y; }
+
+    function renderChart() {
+      const keys = Object.keys(data.months).sort();
+      const anyVisible = SERIES.some(s => visibleSeries[s.key]);
+
+      // Leyenda (categorías activables/desactivables)
+      const legend = '<div class="legend">' + SERIES.map(s =>
+        '<button class="leg ' + (visibleSeries[s.key] ? "" : "off") + '" data-s="' + s.key + '">' +
+          '<span class="dot" style="background:' + s.color + '"></span>' + s.label +
+        '</button>').join("") + '</div>';
+
+      // Valor máximo (solo de las series visibles) para escalar las barras
+      let max = 0;
+      keys.forEach(k => SERIES.forEach(s => { if (visibleSeries[s.key]) max = Math.max(max, sumMonth(k, s.key)); }));
+
+      let body;
+      if (!keys.length || (max <= 0 && anyVisible)) {
+        body = '<div class="chart-empty">Agrega montos en uno o más meses para ver la comparación.</div>';
+      } else if (!anyVisible) {
+        body = '<div class="chart-empty">Activa al menos una categoría en la leyenda de arriba.</div>';
+      } else {
+        const cols = keys.map(k => {
+          const bars = SERIES.filter(s => visibleSeries[s.key]).map(s => {
+            const v = sumMonth(k, s.key);
+            const h = max > 0 ? Math.max(2, (v / max) * 150) : 2;
+            return '<div class="cbar" style="height:' + h + 'px; background:' + s.color + '"' +
+                   ' data-month="' + k + '" data-s="' + s.key + '" title="' + s.label + ': ' + fmt(v) + '"></div>';
+          }).join("");
+          const bal = sumMonth(k, "income") - sumMonth(k, "expenses") - sumMonth(k, "savings") - sumMonth(k, "investments");
+          const cur = k === currentMonth ? " current" : "";
+          return '<div class="month-col' + cur + '">' +
+                   '<div class="bars">' + bars + '</div>' +
+                   '<div class="mlabel">' + monthShort(k) + '</div>' +
+                   '<div class="mbal" style="color:' + (bal < 0 ? "var(--negative)" : "var(--positive)") + '">' + fmt(bal) + '</div>' +
+                 '</div>';
+        }).join("");
+        body = '<div class="chart-scroll"><div class="chart">' + cols + '</div></div>';
+      }
+
+      chartHost.innerHTML = legend + body;
+
+      // Activar/desactivar categorías
+      chartHost.querySelectorAll(".leg").forEach(b => b.addEventListener("click", () => {
+        visibleSeries[b.dataset.s] = !visibleSeries[b.dataset.s];
+        renderChart();
+      }));
+      // Tocar una barra muestra su valor exacto
+      chartHost.querySelectorAll(".cbar").forEach(b => b.addEventListener("click", () => {
+        const lbl = SERIES.find(x => x.key === b.dataset.s).label;
+        toast(monthLong(b.dataset.month) + " · " + lbl + ": " + fmt(sumMonth(b.dataset.month, b.dataset.s)));
+      }));
+    }
+
+    // ---------- Tema ----------
+    function applyTheme() {
+      const t = data.settings.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", t);
+      document.getElementById("themeBtn").innerHTML = t === "dark" ? ICON.sun : ICON.moon;
+      document.getElementById("metaTheme").setAttribute("content", t === "dark" ? "#0b1120" : "#2563eb");
+    }
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      const cur = document.documentElement.getAttribute("data-theme");
+      data.settings.theme = cur === "dark" ? "light" : "dark";
+      save();
+      applyTheme();
+    });
+
+    // ---------- Selector de mes ----------
+    document.getElementById("monthInput").addEventListener("change", (e) => {
+      const v = e.target.value;
+      if (!v) return;
+      currentMonth = v;
+      ensureMonth(currentMonth);
+      save();
+      render();
+      toast("Mes: " + v);
+    });
+
+    // ---------- Acciones ----------
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      if (!confirm("¿Vaciar todos los montos de " + currentMonth + "? (Se conservan los conceptos)")) return;
+      SECTIONS.forEach(s => (month()[s.key] || []).forEach(r => r.amount = 0));
+      save(); render(); toast("Mes vaciado");
+    });
+
+    document.getElementById("duplicateBtn").addEventListener("click", () => {
+      const dest = prompt("¿A qué mes copiar estos datos? (formato AAAA-MM)", nextMonth(currentMonth));
+      if (!dest) return;
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(dest)) { toast("Formato inválido (usa AAAA-MM)"); return; }
+      const src = month();
+      const copy = {};
+      SECTIONS.forEach(s => copy[s.key] = (src[s.key] || []).map(r => ({ name: r.name, amount: num(r.amount) })));
+      data.months[dest] = copy;
+      currentMonth = dest;
+      save(); render(); toast("Copiado a " + dest);
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "finanzas-respaldo-" + nowMonthKey() + ".json";
+      a.click();
+      URL.revokeObjectURL(url);
+      toast("Copia descargada");
+    });
+
+    document.getElementById("importBtn").addEventListener("click", () => document.getElementById("importFile").click());
+    document.getElementById("importFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const obj = JSON.parse(reader.result);
+          if (!obj.months) throw new Error("Archivo no válido");
+          if (!confirm("Esto reemplazará tus datos actuales. ¿Continuar?")) return;
+          data = obj;
+          if (!data.settings) data.settings = { currency: "$", theme: null };
+          currentMonth = data.currentMonth || latestMonthKey() || nowMonthKey();
+          ensureMonth(currentMonth);
+          save(); render(); toast("Datos importados");
+        } catch (err) { toast("No se pudo leer el archivo"); }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    function nextMonth(key) {
+      const [y, m] = key.split("-").map(Number);
+      const d = new Date(y, m, 1); // mes siguiente
+      return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    }
+
+    // ---------- Toast ----------
+    let toastTimer;
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => t.classList.remove("show"), 1900);
+    }
+
+    // ---------- Instalación PWA ----------
+    let deferredPrompt = null;
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById("installBar").classList.add("show");
+    });
+    document.getElementById("installBtn").addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById("installBar").classList.remove("show");
+    });
+    window.addEventListener("appinstalled", () => {
+      document.getElementById("installBar").classList.remove("show");
+      toast("App instalada");
+    });
+
+    // ---------- Service Worker (offline) ----------
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+
+    // Reaccionar al cambio de tema del sistema (si el usuario no eligió uno)
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+      if (!data.settings.theme) applyTheme();
+    });
+
+    // Arranque
+    render();
+  })();
+  </script>
+</body>
+</html>

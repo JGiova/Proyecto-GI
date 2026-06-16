@@ -1,0 +1,12 @@
+# Configuración local y herramientas de Claude Code (no es parte del proyecto)
+.claude/
+skills-lock.json
+
+# Archivos del sistema operativo
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Archivos temporales / de prueba
+_test_logic.js
+*.log
